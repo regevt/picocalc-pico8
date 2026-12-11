@@ -1,0 +1,111 @@
+#!/bin/sh
+# PICO-8 init for PicoCalc (Pi Zero 2W) - runs as PID 1 from the initramfs.
+#
+# Display path:  pico8_dyn -> SDL2 (dispmanx) -> GPU firmware -> virtual 320x320 HDMI
+#                fbcp copies that picture ~60x/s -> /dev/fb1 (panel-mipi-dbi, SPI LCD)
+# Input path:    PicoCalc keyboard MCU (I2C 0x1f) -> picocalc_kbd.ko -> /dev/input/eventX -> SDL
+# Audio path:    snd-bcm2835 "headphones" -> PWM on GPIO12/13 (audremap overlay) -> speakers
+
+export PATH=/sbin:/usr/sbin:/bin:/usr/bin
+
+# ---- 1. Basic filesystems -------------------------------------------------
+mount -t devtmpfs devtmpfs /dev
+mount -t proc proc /proc 2>/dev/null
+mount -t sysfs sysfs /sys 2>/dev/null
+mkdir -p /mnt /tmp
+mount -t tmpfs tmpfs /run 2>/dev/null
+mkdir -p /run/udev
+mknod /dev/tty c 5 0 2>/dev/null
+chmod 666 /dev/tty
+
+# ---- 2. udev: creates /dev nodes (input, snd, fb...) as drivers appear ----
+udevd -d 2>/dev/null
+sleep 0.5
+udevadm trigger --type=subsystems --action=add 2>/dev/null
+udevadm trigger --type=devices --action=add 2>/dev/null
+echo /sbin/mdev > /proc/sys/kernel/hotplug 2>/dev/null
+mdev -s 2>/dev/null
+
+# ---- 3. Kernel modules ----------------------------------------------------
+# modprobe reads modules.dep and loads dependencies first automatically.
+MODDIR=/lib/modules/6.18.34-v7+
+cd $MODDIR
+modprobe uinput 2>/dev/null
+[ -c /dev/uinput ] || mknod /dev/uinput c 10 223 2>/dev/null
+
+# Buses: I2C1 (GPIO2/3) for the keyboard, SPI0 (GPIO8-11) for the LCD
+modprobe i2c-bcm2835
+modprobe i2c-dev
+modprobe spi-bcm2835
+
+# LCD: backlight first (GPIO18), then the panel driver. The panel driver reads
+# its init sequence from /lib/firmware/picomipi.bin and registers /dev/fb1.
+modprobe gpio_backlight
+modprobe panel-mipi-dbi
+
+# Keyboard (our self-compiled module). Bound to the i2c device that the
+# picocalc_kbd overlay declared at address 0x1f.
+modprobe picocalc_kbd
+
+# Audio: only the "headphones" output (= PWM pins remapped to 12/13).
+modprobe snd-bcm2835 enable_hdmi=0 enable_headphones=1
+
+# Let udev create the new device nodes
+udevadm settle -t 3 2>/dev/null
+mdev -s 2>/dev/null
+
+# ---- 4. Mirror the HDMI framebuffer to the SPI LCD ------------------------
+# Wait (max ~5 s) for the panel's framebuffer, then start fbcp in background.
+i=0
+while [ ! -c /dev/fb1 ] && [ $i -lt 50 ]; do usleep 100000; i=$((i+1)); done
+[ -c /dev/fb1 ] && fbcp > /dev/null 2>&1 &
+
+# ---- 5. Mount SD card, launch PICO-8, power off when it exits -------------
+while true; do
+    for dev in /dev/mmcblk0p1 /dev/mmcblk1p1 /dev/mmcblk2p1; do
+        [ -b "$dev" ] || continue
+        mount -t vfat -o rw,exec $dev /mnt 2>/dev/null || continue
+
+        # Debug aid: kernel log of this boot, readable on your PC afterwards
+        dmesg > /mnt/picocalc-boot.log 2>/dev/null
+        sync
+
+        # Wi-Fi in the background (reads /mnt/wifi.txt; logs to /mnt/picocalc-wifi.log)
+        /sbin/picocalc-wifi > /dev/null 2>&1 &
+
+        # Make PICO-8 download via "wget" (our curl wrapper) instead of libcurl,
+        # which this image doesn't have. Only touches the one setting.
+        PCFG=/mnt/pico-8/config.txt
+        if [ -f $PCFG ]; then
+            grep -q '^use_wget' $PCFG && sed -i 's/^use_wget.*/use_wget 1/' $PCFG \
+                                      || echo "use_wget 1" >> $PCFG
+        else
+            echo "use_wget 1" > $PCFG
+        fi
+        # Second snapshot once PICO-8 is running: is fbcp alive, what does fb1 look like?
+        ( sleep 15
+          { echo "== ps"; ps
+            for f in /sys/class/graphics/fb*; do
+              echo "== $f"; for a in name virtual_size bits_per_pixel blank; do
+                printf '%s: ' $a; cat $f/$a 2>/dev/null || echo; done; done
+            echo "== asound cards"; cat /proc/asound/cards
+            echo "== dmesg"; dmesg; } > /mnt/picocalc-boot2.log 2>&1
+          sync ) &
+
+        MODE=""
+        grep -ixq "splore=on" /mnt/config.txt 2>/dev/null && MODE="-splore"
+        cd /mnt/pico-8
+        export HOME=/mnt/pico-8 LD_LIBRARY_PATH=/mnt/pico-8:/usr/lib SDL_INPUT_LINUXEV=1
+        # Not 'exec': we want control back when PICO-8 quits (SHUTDOWN / menu)
+        ./pico8_dyn -home . $MODE 2>/dev/null
+
+        # PICO-8 exited: flush SD, then ask the keyboard MCU to cut power
+        cd /
+        sync
+        umount /mnt 2>/dev/null
+        i2cset -yf 1 0x1f 0x8e 0x00 2>/dev/null
+        sleep 2
+        poweroff -f
+    done
+    sleep 1
+done

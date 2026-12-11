@@ -1,0 +1,22 @@
+#!/bin/sh
+# Minimal "wget" for PICO-8 (config.txt: use_wget 1), implemented with curl.
+# PICO-8 calls exactly:  wget "<url>" -q -O "<file>" [--post-file=<file>]
+# BusyBox's own wget can't do HTTPS, and the BBS redirects cart downloads to https://.
+url=""; out="-"; post=""; next=""
+for a in "$@"; do
+  if [ "$next" = O ]; then out="$a"; next=""; continue; fi
+  case "$a" in
+    -q) ;;
+    -O) next=O ;;
+    -O*) out="${a#-O}" ;;
+    --post-file=*) post="${a#--post-file=}" ;;
+    -*) ;;                       # ignore any other option
+    *) url="$a" ;;
+  esac
+done
+[ -n "$url" ] || { echo "wget: missing URL" >&2; exit 1; }
+if [ -n "$post" ]; then
+  exec curl -sfL --connect-timeout 10 --max-time 120 --data-binary "@$post" -o "$out" "$url"
+else
+  exec curl -sfL --connect-timeout 10 --max-time 120 -o "$out" "$url"
+fi

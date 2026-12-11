@@ -1,0 +1,5 @@
+# Copy to the SD card root as wifi.txt and fill in.
+ssid=YourNetworkName
+password=YourWifiPassword
+# Optional 2-letter country code (unlocks your country's Wi-Fi channels), e.g.:
+# country=US

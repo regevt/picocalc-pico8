@@ -1,0 +1,2 @@
+source "$BR2_EXTERNAL_PICOCALC_PATH/package/rpi-userland-legacy/Config.in"
+source "$BR2_EXTERNAL_PICOCALC_PATH/package/rpi-fbcp/Config.in"

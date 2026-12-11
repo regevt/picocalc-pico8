@@ -1,0 +1,1 @@
+console=tty3 console=serial0,115200 fbcon=map:1 snd_bcm2835.enable_hdmi=0 quiet loglevel=3 logo.nologo vt.global_cursor_default=0

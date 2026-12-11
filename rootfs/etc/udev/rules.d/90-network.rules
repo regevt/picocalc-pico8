@@ -1,0 +1,2 @@
+# Disabled for PicoCalc: /sbin/picocalc-wifi starts udhcpc itself, after
+# wpa_supplicant, so two DHCP clients don't fight over wlan0.

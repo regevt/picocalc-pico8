@@ -1,0 +1,2 @@
+# Disabled for PicoCalc: /init starts fbcp itself once /dev/fb1 exists.
+# (Original rule auto-started fbcp from udev; keeping both would run it twice.)

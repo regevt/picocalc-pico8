@@ -1,0 +1,13 @@
+# Downloads + compile cache (rebuilt by build-all.sh)
+/build/
+# Build result
+/out/
+
+# Third-party inputs you supply yourself (see the README.txt / placeholder in each)
+/base/*
+!/base/README.txt
+/pico-8/*
+!/pico-8/Place your PICO-8 here.txt
+
+# Your Wi-Fi password, if you keep a copy here
+wifi.txt

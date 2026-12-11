@@ -1,0 +1,1 @@
+Order a copy of PICO-8 for Rapspberry PI from https://www.lexaloffle.com/games.php?page=updates and place the folder here

@@ -1,0 +1,46 @@
+# PICO-8 on PicoCalc - base root filesystem (initramfs).
+# Port of Guillermo Amaral's PicoPi picopi3_defconfig
+# (github.com/gamaral/rpi-buildroot, branch picopi) to current Buildroot.
+# No kernel/bootloader here: scripts/build-image.sh uses Raspberry Pi's
+# prebuilt kernel + firmware and appends the PicoCalc layer to this rootfs.
+
+# --- CPU: Pi Zero 2W (Cortex-A53) running 32-bit -------------------------
+BR2_arm=y
+BR2_cortex_a53=y
+BR2_ARM_FPU_NEON_VFPV4=y
+
+# --- Toolchain: Bootlin prebuilt, glibc (PicoPi built its own GCC) ---------
+BR2_TOOLCHAIN_EXTERNAL=y
+BR2_TOOLCHAIN_EXTERNAL_BOOTLIN=y
+BR2_TOOLCHAIN_EXTERNAL_BOOTLIN_ARMV7_EABIHF_GLIBC_STABLE=y
+
+# --- System ----------------------------------------------------------------
+BR2_TARGET_GENERIC_HOSTNAME="picocalc"
+BR2_TARGET_GENERIC_ISSUE="PICO-8 on PicoCalc"
+BR2_INIT_NONE=y
+BR2_ROOTFS_DEVICE_CREATION_DYNAMIC_EUDEV=y
+# BR2_TARGET_GENERIC_GETTY is not set
+# BR2_TARGET_GENERIC_REMOUNT_ROOTFS_RW is not set
+BR2_ROOTFS_POST_BUILD_SCRIPT="$(BR2_EXTERNAL_PICOCALC_PATH)/board/post-build.sh"
+
+# --- Output: gzip'd cpio = initramfs ---------------------------------------
+BR2_TARGET_ROOTFS_CPIO=y
+BR2_TARGET_ROOTFS_CPIO_GZIP=y
+# BR2_TARGET_ROOTFS_TAR is not set
+
+# --- Display / audio (as PicoPi) --------------------------------------------
+BR2_PACKAGE_RPI_USERLAND_LEGACY=y
+BR2_PACKAGE_RPI_FBCP=y
+BR2_PACKAGE_SDL2=y
+BR2_PACKAGE_SDL2_OPENGLES=y
+BR2_PACKAGE_ALSA_LIB=y
+
+# --- Networking (new: Wi-Fi + HTTPS for online Splore) ----------------------
+BR2_PACKAGE_WPA_SUPPLICANT=y
+BR2_PACKAGE_WPA_SUPPLICANT_NL80211=y
+BR2_PACKAGE_WPA_SUPPLICANT_WPA3=y
+BR2_PACKAGE_WPA_SUPPLICANT_CLI=y
+BR2_PACKAGE_LIBCURL=y
+BR2_PACKAGE_LIBCURL_CURL=y
+BR2_PACKAGE_LIBCURL_OPENSSL=y
+BR2_PACKAGE_CA_CERTIFICATES=y

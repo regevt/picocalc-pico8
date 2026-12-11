@@ -1,0 +1,13 @@
+config BR2_PACKAGE_RPI_FBCP
+	bool "rpi-fbcp"
+	depends on BR2_arm
+	depends on BR2_PACKAGE_RPI_USERLAND_LEGACY
+	help
+	  Raspberry Pi utility: mirrors the primary (GPU/dispmanx)
+	  framebuffer to a secondary framebuffer, e.g. an SPI LCD.
+
+	  https://github.com/tasanakorn/rpi-fbcp
+
+comment "rpi-fbcp needs rpi-userland-legacy"
+	depends on BR2_arm
+	depends on !BR2_PACKAGE_RPI_USERLAND_LEGACY
