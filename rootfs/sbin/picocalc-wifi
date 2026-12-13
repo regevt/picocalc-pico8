@@ -1,63 +1,67 @@
 #!/bin/sh
-# Brings up Wi-Fi in the background so PICO-8 can use the BBS.
-# Reads /mnt/wifi.txt from the SD card:
-#     ssid=MyNetwork
-#     password=MyPassword      (leave out for an open network)
-#     country=IL               (2-letter code; enables your country's channels)
-# Writes a log to /mnt/picocalc-wifi.log (never contains the password).
+# Brings up Wi-Fi in the background so PICO-8 can use the BBS, and starts the
+# cart upload page. Networks come from wifi.txt on the SD card (format: see
+# /usr/lib/picocalc/wifi.sh); with several saved, the one in range is used.
+# Writes a log to /mnt/picocalc-wifi.log (never contains a password).
 
 export PATH=/sbin:/usr/sbin:/bin:/usr/bin
-CFG=/mnt/wifi.txt
+. /usr/lib/picocalc/wifi.sh
 LOG=/mnt/picocalc-wifi.log
-WPACONF=/run/wpa_supplicant.conf
+CARTS=/mnt/pico-8/carts
 log() { echo "[$(cut -d' ' -f1 /proc/uptime)s] $*" >> $LOG; }
 : > $LOG
 
 [ -f $CFG ] || { log "no wifi.txt on SD card - Wi-Fi off"; exit 0; }
-get() { sed -n "s/^$1=//p" $CFG | head -n1 | tr -d '\r'; }   # tr: Windows line endings
-SSID=$(get ssid); PASS=$(get password); COUNTRY=$(get country)
-[ -n "$SSID" ] || { log "wifi.txt has no ssid= line"; exit 0; }
 
-# 1. Driver: brcmfmac (+ cfg80211, brcmutil, rfkill via modules.dep).
-#    It loads firmware from /lib/firmware/brcm/ and creates wlan0.
-cd /lib/modules/$(uname -r)
-modprobe brcmfmac
-i=0; while [ ! -d /sys/class/net/wlan0 ] && [ $i -lt 100 ]; do usleep 100000; i=$((i+1)); done
-[ -d /sys/class/net/wlan0 ] || { log "wlan0 did not appear"; dmesg | grep -iE "brcm|wlan|cfg80211" >> $LOG; exit 1; }
+# 1. wpa_supplicant config (0600: contains passwords)
+umask 077
+{ conf_header; saved_blocks; } > $WPACONF
+umask 022
+N=$(grep -c '^network={' $WPACONF)
+[ $N -gt 0 ] || { log "wifi.txt has no usable network (ssid=, password= with 8-63 characters)"; exit 0; }
+
+# 2. Driver
+wifi_driver || { log "wlan0 did not appear"; dmesg | grep -iE "brcm|wlan|cfg80211" >> $LOG; exit 1; }
 log "wlan0 is up (driver loaded)"
 ifconfig lo 127.0.0.1 up
 
-# 2. wpa_supplicant config. Quoted strings: wpa_supplicant reads up to the LAST quote,
-#    so quotes inside an SSID/password are fine.
-umask 077
-{
-  echo "ctrl_interface=/run/wpa_supplicant"
-  [ -n "$COUNTRY" ] && echo "country=$COUNTRY"
-  echo "network={"
-  echo "  ssid=\"$SSID\""
-  echo "  scan_ssid=1"
-  if [ -n "$PASS" ]; then
-    echo "  psk=\"$PASS\""
-    echo "  key_mgmt=WPA-PSK WPA-PSK-SHA256 SAE"   # WPA2, WPA2/WPA3 mixed, WPA3
-    echo "  ieee80211w=1"                          # protected mgmt frames if AP supports it
-  else
-    echo "  key_mgmt=NONE"
-  fi
-  echo "}"
-} > $WPACONF
-log "connecting to '$SSID'${COUNTRY:+ (country $COUNTRY)}"
-
-wpa_supplicant -i wlan0 -D nl80211 -c $WPACONF > /run/wpa.log 2>&1 &
+log "looking for $N saved network(s)"
+wpa_supplicant -i wlan0 -D nl80211 -c $WPACONF > $WPALOG 2>&1 &
 
 # 3. DHCP: get IP, gateway, DNS. Try ~60 s in foreground, then keep trying in background.
-if udhcpc -i wlan0 -t 20 -T 3 -A 5 -b > /run/udhcpc.log 2>&1; then :; fi
+if udhcpc -i wlan0 -x hostname:picocalc -t 20 -T 3 -A 5 -b > /run/udhcpc.log 2>&1; then :; fi
 i=0; while ! route -n | grep -q '^0\.0\.0\.0' && [ $i -lt 60 ]; do sleep 1; i=$((i+1)); done
 if ! route -n | grep -q '^0\.0\.0\.0'; then
-  log "no DHCP lease - wpa_supplicant says:"; tail -n 15 /run/wpa.log >> $LOG; exit 1
+  log "no DHCP lease - wpa_supplicant says:"; tail -n 15 $WPALOG >> $LOG; exit 1
 fi
-log "got address: $(ifconfig wlan0 | sed -n 's/.*inet addr:\([0-9.]*\).*/\1/p')"
+IP=$(ifconfig wlan0 | sed -n 's/.*inet addr:\([0-9.]*\).*/\1/p')
+log "got address: $IP"
 
-# 4. Clock: no RTC on the Pi, so we boot in 1970 and HTTPS certificates look
+# 4. Cart upload page: http://picocalc.local (mdnsd answers for that name) or the IP.
+#    PICO-8 covers the whole screen, so the address is shown by a small cart.
+if [ "$(cfg_get upload)" != off ] && command -v httpd > /dev/null; then
+  mkdir -p $CARTS
+  rm -f $CARTS/.upload.*                         # left over from an interrupted upload
+  httpd -p 80 -h /www && log "cart upload page: http://picocalc.local or http://$IP"
+  command -v mdnsd > /dev/null && mdnsd -i wlan0
+  cat > /run/upload.p8 <<CART
+pico-8 cartridge // http://www.pico-8.com
+version 16
+__lua__
+-- made by picocalc-wifi at boot
+cls(1)
+print("upload carts over wi-fi",18,24,7)
+print("on the same network, open",14,44,6)
+print("http://picocalc.local",22,56,10)
+print("or",60,68,6)
+print("http://$IP",20,80,10)
+print("then choose your cart files",10,100,6)
+repeat flip() until btnp(4) or btnp(5)
+CART
+  cmp -s /run/upload.p8 $CARTS/upload-carts.p8 || cp /run/upload.p8 $CARTS/upload-carts.p8
+fi
+
+# 5. Clock: no RTC on the Pi, so we boot in 1970 and HTTPS certificates look
 #    "not yet valid". Take the time from a plain-HTTP response's Date: header.
 D=$(curl -sI --max-time 10 http://www.lexaloffle.com/ | sed -n 's/^[Dd]ate: //p' | tr -d '\r')
 if [ -n "$D" ] && date -u -s "$D" -D "%a, %d %b %Y %H:%M:%S GMT" > /dev/null; then
@@ -66,7 +70,7 @@ else
   log "could not set clock (HTTPS may fail)"
 fi
 
-# 5. Sanity check: can we reach the BBS over HTTPS?
+# 6. Sanity check: can we reach the BBS over HTTPS?
 if curl -sS -o /dev/null --max-time 15 https://www.lexaloffle.com/ 2>> $LOG; then
   log "HTTPS to lexaloffle.com OK - Splore online should work"
 else

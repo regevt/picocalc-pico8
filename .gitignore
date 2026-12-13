@@ -1,4 +1,5 @@
 # Downloads + compile cache (rebuilt by build-all.sh)
+/work/
 /build/
 # Build result
 /out/

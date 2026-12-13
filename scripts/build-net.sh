@@ -3,14 +3,14 @@
 # Static = all libraries baked in, so they run on the base image's old
 # (2017, glibc 2.26) userland without needing any .so files from it.
 #
-# Output -> build/net-bin/: wpa_supplicant, wpa_cli, curl, cacert.pem
-# Skips work that is already done; delete build/net-bin to force a rebuild.
+# Output -> work/net-bin/: wpa_supplicant, wpa_cli, curl, cacert.pem
+# Skips work that is already done; delete work/net-bin to force a rebuild.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-N="$ROOT/build/net"          # sources + build trees
+N="$ROOT/work/net"          # sources + build trees
 SYS="$N/sysroot"             # private "ARM system": static libs + headers land here
-OUT="$ROOT/build/net-bin"
+OUT="$ROOT/work/net-bin"
 HOST=arm-linux-gnueabihf
 J=$(nproc)
 
@@ -20,7 +20,7 @@ CARES=c-ares-1.34.9;    CURL=curl-8.24.0
 step() { printf '\n==> [net] %s\n' "$*"; }
 
 if [ -x "$OUT/wpa_supplicant" ] && [ -x "$OUT/curl" ] && [ -f "$OUT/cacert.pem" ]; then
-    step "network tools already built (delete build/net-bin to rebuild)"; exit 0
+    step "network tools already built (delete work/net-bin to rebuild)"; exit 0
 fi
 mkdir -p "$N/dl" "$SYS" "$OUT"; cd "$N"
 

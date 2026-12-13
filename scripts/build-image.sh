@@ -2,15 +2,15 @@
 # Builds the PicoCalc boot image and SD card folder.
 #
 # Everything third-party is downloaded here, pinned to exact versions:
-#   - Raspberry Pi kernel/firmware snapshot (rpi-firmware)      -> build/rpi-firmware
-#   - matching kernel source (to compile the keyboard driver)   -> build/linux
-#   - PicoCalc keyboard driver + LCD init (ironat/picocalc_trixie) -> build/picocalc_trixie
-#   - Wi-Fi chip firmware + regulatory DB (.deb packages)       -> build/debs
+#   - Raspberry Pi kernel/firmware snapshot (rpi-firmware)      -> work/rpi-firmware
+#   - matching kernel source (to compile the keyboard driver)   -> work/linux
+#   - PicoCalc keyboard driver + LCD init (ironat/picocalc_trixie) -> work/picocalc_trixie
+#   - Wi-Fi chip firmware + regulatory DB (.deb packages)       -> work/debs
 # Output: out/sdcard/
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-B="$ROOT/build"
+B="$ROOT/work"
 OUT="$ROOT/out"
 STAGE="$OUT/rootfs-layer"          # files that go into the extra initramfs layer
 SD="$OUT/sdcard"
@@ -128,7 +128,7 @@ echo "   kernel modules: $(find "$MOD" -name '*.ko' | wc -l)"
 
 # Our own files: /init, wifi script, wget wrapper, udev/alsa config
 cp -r "$ROOT/rootfs/." "$STAGE/"
-chmod 755 "$STAGE/init" "$STAGE/sbin/picocalc-wifi" "$STAGE/usr/bin/wget"
+chmod 755 "$STAGE/init" "$STAGE"/sbin/picocalc-wifi{,-menu} "$STAGE/usr/bin/wget" "$STAGE/www/cgi-bin/carts"
 
 # LCD init sequence for panel-mipi-dbi
 mkdir -p "$STAGE/lib/firmware/brcm"

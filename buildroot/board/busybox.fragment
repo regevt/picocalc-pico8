@@ -1,0 +1,8 @@
+# Additions to Buildroot's default BusyBox config.
+# httpd + CGI serve the cart upload page (rootfs/www).
+CONFIG_HTTPD=y
+CONFIG_FEATURE_HTTPD_PORT_DEFAULT=80
+CONFIG_FEATURE_HTTPD_CGI=y
+# Not for passwords: BusyBox 1.37 has a bug where "/" gives 404 instead of
+# index.html when CGI is on and this is off.
+CONFIG_FEATURE_HTTPD_BASIC_AUTH=y

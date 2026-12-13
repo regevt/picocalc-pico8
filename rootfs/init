@@ -14,7 +14,9 @@ mount -t proc proc /proc 2>/dev/null
 mount -t sysfs sysfs /sys 2>/dev/null
 mkdir -p /mnt /tmp
 mount -t tmpfs tmpfs /run 2>/dev/null
-mkdir -p /run/udev
+mkdir -p /run/udev /var
+ln -s ../run /var/run 2>/dev/null       # wpa_cli and mdnsd expect /var/run
+hostname picocalc                       # also the name of the upload page (picocalc.local)
 mknod /dev/tty c 5 0 2>/dev/null
 chmod 666 /dev/tty
 
@@ -54,11 +56,9 @@ modprobe snd-bcm2835 enable_hdmi=0 enable_headphones=1
 udevadm settle -t 3 2>/dev/null
 mdev -s 2>/dev/null
 
-# ---- 4. Mirror the HDMI framebuffer to the SPI LCD ------------------------
-# Wait (max ~5 s) for the panel's framebuffer, then start fbcp in background.
+# ---- 4. Wait for the LCD (max ~5 s) ---------------------------------------
 i=0
 while [ ! -c /dev/fb1 ] && [ $i -lt 50 ]; do usleep 100000; i=$((i+1)); done
-[ -c /dev/fb1 ] && fbcp > /dev/null 2>&1 &
 
 # ---- 5. Mount SD card, launch PICO-8, power off when it exits -------------
 while true; do
@@ -69,6 +69,13 @@ while true; do
         # Debug aid: kernel log of this boot, readable on your PC afterwards
         dmesg > /mnt/picocalc-boot.log 2>/dev/null
         sync
+
+        # "Press W for Wi-Fi setup" on the LCD's text console. Must finish before fbcp
+        # starts, because fbcp keeps overwriting the LCD with PICO-8's picture.
+        if [ -c /dev/fb1 ]; then
+            picocalc-wifi-menu < /dev/tty1 > /dev/tty1 2> /dev/null
+            fbcp > /dev/null 2>&1 &
+        fi
 
         # Wi-Fi in the background (reads /mnt/wifi.txt; logs to /mnt/picocalc-wifi.log)
         /sbin/picocalc-wifi > /dev/null 2>&1 &

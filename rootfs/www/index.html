@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PicoCalc carts</title>
+<style>
+  :root { color-scheme: light dark; --bg:#f6f5f1; --fg:#22242b; --dim:#666a76; --line:#d3d1c9; --accent:#b3204d; --ok:#1d7a3e; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#191b22; --fg:#eceae4; --dim:#9a9eab; --line:#383c48; --accent:#ff7ba0; --ok:#6fd08c; } }
+  body { margin:0 auto; max-width:34rem; padding:1.5rem 1rem 3rem; background:var(--bg); color:var(--fg);
+         font:1rem/1.5 system-ui, sans-serif; }
+  h1 { font-size:1.4rem; margin:0 0 1rem; }
+  h2 { font-size:1rem; margin:2rem 0 .5rem; }
+  label { display:block; padding:2rem 1rem; border:2px dashed var(--line); border-radius:8px; text-align:center; cursor:pointer; }
+  label:hover, label.over, label:focus-within { border-color:var(--accent); }
+  label b { color:var(--accent); }
+  input { position:absolute; opacity:0; width:1px; height:1px; }
+  small, .dim { color:var(--dim); }
+  ul { list-style:none; margin:0; padding:0; }
+  li { padding:.4rem 0; border-bottom:1px solid var(--line); overflow-wrap:anywhere; }
+  .ok { color:var(--ok); } .bad { color:var(--accent); }
+</style>
+</head>
+<body>
+<h1>PicoCalc carts</h1>
+<label id="drop"><input type="file" id="pick" multiple>
+  <b>Choose carts</b> or drop them here<br><small>.p8, .p8.png, .p8.rom or .lua</small></label>
+<ul id="log" aria-live="polite"></ul>
+<h2>On the card <span id="count" class="dim"></span></h2>
+<ul id="list"></ul>
+<script>
+const $ = id => document.getElementById(id);
+const API = '/cgi-bin/carts';
+
+async function refresh() {
+  try {
+    const names = (await (await fetch(API)).text()).split('\n').filter(Boolean);
+    $('count').textContent = `(${names.length})`;
+    $('list').replaceChildren(...names.map(n => {
+      const li = document.createElement('li'); li.textContent = n; return li; }));
+  } catch { $('count').textContent = '(PicoCalc not reachable)'; }
+}
+
+async function send(file) {
+  const li = document.createElement('li');
+  const show = (text, cls) => { li.textContent = `${file.name}: ${text}`; li.className = cls || ''; };
+  show('sending...'); $('log').prepend(li);
+  const url = `${API}?name=${encodeURIComponent(file.name)}`;
+  try {
+    let r = await fetch(url, { method: 'POST', body: file });
+    if (r.status === 409) {
+      if (!confirm(`${file.name} is already on the card. Replace it?`)) return show('skipped');
+      r = await fetch(url + '&replace=1', { method: 'POST', body: file });
+    }
+    const text = (await r.text()).trim();
+    r.ok ? show('saved', 'ok') : show(text, 'bad');
+  } catch { show('could not reach the PicoCalc', 'bad'); }
+}
+
+async function sendAll(files) { for (const f of files) await send(f); refresh(); }
+
+$('pick').onchange = e => { sendAll([...e.target.files]); e.target.value = ''; };
+for (const ev of ['dragover', 'dragleave', 'drop'])
+  document.addEventListener(ev, e => {
+    e.preventDefault();
+    $('drop').classList.toggle('over', ev === 'dragover');
+    if (ev === 'drop') sendAll([...e.dataTransfer.files]);
+  });
+refresh();
+</script>
+</body>
+</html>

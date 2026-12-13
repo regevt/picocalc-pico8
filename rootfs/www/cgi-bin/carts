@@ -1,0 +1,53 @@
+#!/bin/sh
+# Cart upload page backend (BusyBox httpd CGI).
+#   GET   -> names of the carts on the card, one per line
+#   POST ?name=<url-encoded file name>[&replace=1], body = the raw file -> saves it
+# Only cart files, only into the carts folder; nothing can be deleted or run.
+
+export PATH=/sbin:/usr/sbin:/bin:/usr/bin
+CARTS=/mnt/pico-8/carts
+MAX=4194304                                   # 4 MB; real carts are far smaller
+
+reply() { printf 'Status: %s\r\nContent-Type: text/plain; charset=utf-8\r\nCache-Control: no-store\r\n\r\n' "$1"
+          [ -z "$2" ] || echo "$2"; }
+fail() { reply "$1" "$2"; exit 0; }
+
+if [ "$REQUEST_METHOD" != POST ]; then
+  reply "200 OK"
+  cd $CARTS && ls -1 | grep -iE '\.(p8|p8\.png|p8\.rom|lua)$'
+  exit 0
+fi
+
+# Refuse uploads sent by some other website open in the same browser
+[ -z "$HTTP_ORIGIN" ] || [ "$HTTP_ORIGIN" = "http://$HTTP_HOST" ] || fail "403 Forbidden" "Wrong origin"
+
+RAW=$(printf '%s' "$QUERY_STRING" | sed -n 's/^name=\([^&]*\).*/\1/p')
+NAME=$(httpd -d "$RAW")
+case "$NAME" in
+  ""|.*|-*|*/*|*\\*) fail "400 Bad Request" "Bad file name" ;;
+esac
+# Characters FAT can't store (and line breaks) become _
+NAME=$(printf '%s' "$NAME" | tr ':*?"<>|\001-\037\177' '_')
+[ ${#NAME} -le 120 ] || fail "400 Bad Request" "File name is too long"
+case "$(printf '%s' "$NAME" | tr A-Z a-z)" in
+  *.p8|*.p8.png|*.p8.rom|*.lua) ;;
+  *) fail "415 Unsupported Media Type" "Not a cart: use .p8, .p8.png, .p8.rom or .lua" ;;
+esac
+
+case "$CONTENT_LENGTH" in ""|*[!0-9]*) fail "411 Length Required" "No file received" ;; esac
+[ ${#CONTENT_LENGTH} -le 8 ] && [ "$CONTENT_LENGTH" -le $MAX ] || fail "413 Too Large" "File is too big (4 MB max)"
+[ "$CONTENT_LENGTH" -gt 0 ] || fail "400 Bad Request" "File is empty"
+
+mkdir -p $CARTS && cd $CARTS || fail "500 Server Error" "Can't open the carts folder"
+case "$QUERY_STRING" in *"&replace=1"*) ;; *) [ ! -e "$NAME" ] || fail "409 Conflict" "Already on the card" ;; esac
+
+# Save under a temporary name first, so a broken upload never replaces a good cart
+TMP=.upload.$$
+trap 'rm -f $TMP' EXIT
+head -c "$CONTENT_LENGTH" > $TMP 2>/dev/null
+[ "$(wc -c < $TMP)" -eq "$CONTENT_LENGTH" ] || fail "500 Server Error" "Upload incomplete (is the card full?)"
+case "$NAME" in
+  *.[pP]8)         head -c 16 $TMP | grep -q '^pico-8 cartridge' || fail "415 Unsupported Media Type" "Not a PICO-8 cart" ;;
+  *.[pP][nN][gG])  [ "$(head -c 4 $TMP | hexdump -v -e '1/1 "%02x"')" = 89504e47 ] || fail "415 Unsupported Media Type" "Not a PNG cart" ;;
+esac
+mv -f $TMP "$NAME" && sync && reply "200 OK" "$NAME" || fail "500 Server Error" "Couldn't save the file"

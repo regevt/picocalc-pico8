@@ -1,5 +1,11 @@
-# Copy to the SD card root as wifi.txt and fill in.
+# You don't need this file: press W while the PicoCalc starts to choose a network.
+# To set Wi-Fi up from a PC instead, copy this to the SD card root as wifi.txt.
 ssid=YourNetworkName
 password=YourWifiPassword
+# More networks: repeat the two lines. The one in range is used.
+# ssid=MyPhone
+# password=AnotherPassword
 # Optional 2-letter country code (unlocks your country's Wi-Fi channels), e.g.:
 # country=US
+# Optional: turn off the cart upload page (http://picocalc.local)
+# upload=off

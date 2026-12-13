@@ -4,7 +4,7 @@
 #   ./build-all.sh               build; base system built from source (default)
 #   ./build-all.sh --drive-base  use the original image's base/initramfs.cpio.gz instead
 #   ./build-all.sh legal-info    also collect licenses + sources of the base system
-#   ./build-all.sh clean         delete build/ and out/ first, then build from scratch
+#   ./build-all.sh clean         delete work/ and out/ first, then build from scratch
 #
 # Result: out/sdcard/  -> copy its contents to a FAT32 SD card.
 set -euo pipefail
@@ -13,7 +13,7 @@ ROOT="$(cd "$(dirname "$0")" && pwd)"
 BASE=buildroot; LEGAL=""
 for a in "$@"; do
     case "$a" in
-        clean)        echo "Removing build/ and out/ ..."; rm -rf "$ROOT/build" "$ROOT/out" ;;
+        clean)        echo "Removing work/ and out/ ..."; rm -rf "$ROOT/work" "$ROOT/out" ;;
         --drive-base) BASE=drive ;;
         legal-info)   LEGAL=legal-info ;;
         *) echo "unknown option: $a"; exit 1 ;;
