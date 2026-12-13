@@ -25,7 +25,7 @@ files in its `pico-8/` folder (or in `pico-8/` here before building), `sync`, ej
 | `./build-all.sh clean` | wipe `work/` and `out/` first |
 
 ## Wi-Fi
-Press **W** when "Press W for Wi-Fi setup" appears during startup. Choose a network, type its
+Press **W** when "Press W for Wi-Fi setup" appears during startup (the battery level is shown there too). Choose a network, type its
 password (left Shift for capitals) and it's saved to `wifi.txt` on the card. You can save
 several; the one in range is used. You can also write `wifi.txt` on a PC, see
 `wifi.txt.example`. Passwords are stored as plain text. If it doesn't connect, read
